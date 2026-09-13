@@ -1,0 +1,13 @@
+{
+  "id": "Games_Bingo",
+  "name": "Bingo Caller",
+  "icon": "🎱",
+  "group": "Games",
+  "subGroup": "Chance",
+  "kind": "web",
+  "class": "artifact",
+  "app": "APK:Softapps/GAMES/bingo/index.html",
+  "description": "A hall bingo console: 75-lamp flashboard, animated blower, twin ball displays and a 3-to-30-second countdown. Draws without repetition and prints the traditional call for every number. The caller half of a game whose cards are Games_BingoCard.",
+  "topic": "APK.audio/Gui/Display/Games_Bingo",
+  "autostart": false
+}
