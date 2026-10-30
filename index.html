@@ -319,13 +319,35 @@
     const letters = ['B','I','N','G','O'];
     const ballClasses = ['b-ball', 'i-ball', 'n-ball', 'g-ball', 'o-ball'];
     let balls = Array.from({length: 75}, (_, i) => i + 1);
+
+    /* Fisher-Yates, in place. `sort(() => Math.random() - 0.5)` is not a
+       uniform shuffle — the comparator is inconsistent and the result depends
+       on the engine's sort — so a draw built on it favours some orders. */
+    function shuffle(arr) {
+        for (let i = arr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+    }
     let drawn = [];
 
-    /* The caller's draw order is the ONE thing the cards half of this game needs,
-       and localStorage is the whole protocol: same origin, no server, no bus.
-       Games_BingoCard reads this key on a `storage` event and refuses to dab a
-       number that is not in it. Changing the key name breaks that join. */
+    /* The caller's draw order is the ONE thing the cards half of this game
+       (Games_BingoCard) needs. It travels two ways, same payload both:
+
+         THE BUS   retained on DRAWN_TOPIC — {"drawn":[…],"at":<ms>} — so cards
+                   on another machine, browser or origin join the game, and a
+                   card page opened late still gets the draw (Soft Apps law 2).
+         LOCAL     the same JSON under DRAWN_KEY in localStorage, so the pair
+                   still joins in one browser where no broker is reachable
+                   (a page off disk, the public site).
+
+       A draw older than DRAWN_TTL_MS is a game somebody walked away from and
+       is ignored, by both halves. Changing the key, the topic or the payload
+       shape breaks the join: GAME.BingoCard reads exactly these. */
     const DRAWN_KEY = 'apk.games.bingo.drawn';
+    const DRAWN_TOPIC = 'APK.audio/Games/Bingo/Drawn';
+    const DRAWN_TTL_MS = 12 * 60 * 60 * 1000;
     let muted = false;
     let isDrawing = false;
     let isBingo = false;
@@ -415,8 +437,58 @@
     }
 
     function persist() {
-        try { localStorage.setItem(DRAWN_KEY, JSON.stringify(drawn)); } catch (e) {}
+        const payload = JSON.stringify({ drawn: drawn, at: Date.now() });
+        try { localStorage.setItem(DRAWN_KEY, payload); } catch (e) {}
+        bus.publish(payload);
     }
+
+    /* The bus half. Which broker: a hand-set `oa_bus_url` (the same override
+       the Sampler honours), else the shell's own answer when this page is in
+       the OS's iframe on the same origin, else ws(s)://<host>:9001 on a bench
+       origin, else none — the public site has no broker and dials nothing.
+       mqtt.js is the shell's copy (parent window, or /FrontEnd/vendor/), never
+       a CDN. Every failure is silent: the local half still works. */
+    const bus = (function () {
+        let client = null, pending = null;
+        function brokerUrl() {
+            try { const o = localStorage.getItem('oa_bus_url'); if (o) return o; } catch (e) {}
+            try { if (window.parent !== window && window.parent.OS && window.parent.OS.brokerUrl) {
+                const u = window.parent.OS.brokerUrl(); if (u) return u; } } catch (e) {}
+            const h = location.hostname;
+            if (!(h === 'localhost' || h === '127.0.0.1' || /^192\.168\./.test(h) || /^10\./.test(h))) return null;
+            return (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + h + ':9001';
+        }
+        function withLib(then) {
+            try { if (!window.mqtt && window.parent !== window && window.parent.mqtt) window.mqtt = window.parent.mqtt; } catch (e) {}
+            if (window.mqtt) return then();
+            const tryAt = (srcs) => {
+                if (!srcs.length) return;
+                const sc = document.createElement('script');
+                sc.src = srcs[0];
+                sc.onload = () => window.mqtt && then();
+                sc.onerror = () => { sc.remove(); tryAt(srcs.slice(1)); };
+                document.head.appendChild(sc);
+            };
+            tryAt(['/FrontEnd/vendor/mqtt.min.js', '/engine/vendor/mqtt.min.js']);
+        }
+        const url = brokerUrl();
+        if (url) withLib(() => {
+            try {
+                client = window.mqtt.connect(url, { reconnectPeriod: 5000, connectTimeout: 4000 });
+                client.on('connect', () => { if (pending !== null) { send(pending); pending = null; } });
+                client.on('error', () => {});
+            } catch (e) { client = null; }
+        });
+        function send(payload) {
+            try { client.publish(DRAWN_TOPIC, payload, { qos: 0, retain: true }); } catch (e) {}
+        }
+        return {
+            /* '' clears the retained draw: the game is over, cards go back to free dab. */
+            publish(payload) {
+                if (client && client.connected) send(payload); else pending = payload;
+            },
+        };
+    })();
 
     function start() {
         if(isBingo) stopBingo();
@@ -424,7 +496,7 @@
         document.getElementById('drawBtn').innerText = "STOP";
         document.getElementById('blower').classList.add('animating');
         if(drawn.length === 0) { 
-            balls.sort(() => Math.random() - 0.5); 
+            shuffle(balls); 
             draw(); 
         } else { 
             timeRemaining = timeRemaining || parseInt(document.getElementById('delaySlider').value); 
@@ -449,11 +521,17 @@
         if(isDrawing) stop(); else start();
     });
 
+    /* End the BINGO! chase. start() calls it too: drawing again after a claim
+       used to throw a ReferenceError here, because this function did not exist. */
+    function stopBingo() {
+        isBingo = false; clearInterval(bingoInterval);
+        document.querySelectorAll('.letter-header').forEach(el => el.classList.remove('bingo-flash'));
+        document.getElementById('bingoBtn').style.background = "gold";
+    }
+
     document.getElementById('bingoBtn').addEventListener('click', () => {
         if(isBingo) {
-            isBingo = false; clearInterval(bingoInterval);
-            document.querySelectorAll('.letter-header').forEach(el => el.classList.remove('bingo-flash'));
-            document.getElementById('bingoBtn').style.background = "gold";
+            stopBingo();
         } else {
             stop(); isBingo = true;
             let step = 0;
@@ -473,7 +551,9 @@
             /* Clear the shared key BEFORE the reload, or restore() puts the
                finished game straight back and the reset appears to do nothing. */
             try { localStorage.removeItem(DRAWN_KEY); } catch (e) {}
-            location.reload();
+            bus.publish('');
+            /* Give a live connection a moment to carry the clear, then reload. */
+            setTimeout(() => location.reload(), 300);
         }
     });
 
@@ -489,14 +569,31 @@
        three-press ceremony a courtesy rather than the only safety there is. */
     function restore() {
         let saved;
-        try { saved = JSON.parse(localStorage.getItem(DRAWN_KEY) || '[]'); } catch (e) { return; }
-        if (!Array.isArray(saved) || !saved.length) return;
+        try { saved = JSON.parse(localStorage.getItem(DRAWN_KEY) || 'null'); } catch (e) { saved = null; }
+        /* {drawn, at} only. A bare array is the pre-timestamp format and, like a
+           draw older than DRAWN_TTL_MS, a game nobody is still playing. */
+        const fresh = saved && Array.isArray(saved.drawn) && Number.isFinite(saved.at)
+            && Date.now() - saved.at < DRAWN_TTL_MS;
+        const valid = fresh
+            ? saved.drawn.filter((n, i, all) => Number.isInteger(n) && n >= 1 && n <= 75 && all.indexOf(n) === i)
+            : [];
+        if (!valid.length) {
+            /* Nothing worth restoring: clear it, so the cards do not keep
+               constraining a game that is not being played. */
+            if (saved !== null) { try { localStorage.removeItem(DRAWN_KEY); } catch (e) {} }
+            return;
+        }
 
-        drawn = saved.filter(n => Number.isInteger(n) && n >= 1 && n <= 75);
+        drawn = valid;
         /* Shuffle what is left. `start()` only shuffles when drawn is empty, so a
            restored game would otherwise pop 75, 74, 73 in order. */
-        balls = balls.filter(n => !drawn.includes(n)).sort(() => Math.random() - 0.5);
-        drawn.forEach(n => document.getElementById(`lamp-${n}`).classList.add('lit'));
+        balls = shuffle(balls.filter(n => !drawn.includes(n)));
+        drawn.forEach(n => {
+            document.getElementById(`lamp-${n}`).classList.add('lit');
+            /* A drawn ball is out of the blower, as draw() leaves it. */
+            const particle = document.querySelector(`.p-${letters[Math.floor((n - 1) / 15)].toLowerCase()}`);
+            if (particle) particle.remove();
+        });
 
         const ball = drawn[drawn.length - 1];
         const LIdx = Math.floor((ball - 1) / 15);
@@ -510,6 +607,8 @@
             document.getElementById('letter' + side).innerText = L;
             document.getElementById('num' + side).innerText = ball;
         });
+        /* Republish, so cards joining over the bus see the restored game. */
+        persist();
     }
     restore();
 
