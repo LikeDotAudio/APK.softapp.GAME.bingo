@@ -11,7 +11,8 @@
 | **Launcher tile** | Games → Chance, "Bingo Caller", 🎱 |
 | **Served path** | `APK:Softapps/GAMES/GAME.bingo/index.html` |
 | **On disk** | `PODS/POD.THIN/Softapps/GAMES/GAME.bingo/` (its own git repo, a submodule of the Softapps tree) |
-| **Code** | `index.html` — inline CSS and script, no build, no dependencies, no network calls |
+| **Code** | `index.html` — inline CSS and script, no build; talks only to the bench broker, when there is one |
+| **Wiki** | [Documentation/README.md](Documentation/README.md) — principles, architecture, delivery |
 
 ---
 
@@ -21,7 +22,7 @@ Everything below is in `index.html`.
 
 - **Flashboard.** Five rows, B I N G O, of fifteen lamps each (1–75). A drawn number's lamp
   lights; the most recent one is marked `last-drawn`.
-- **Draw.** `START DRAW` shuffles the 75 balls and draws one at once, then one every
+- **Draw.** `START DRAW` shuffles the 75 balls (Fisher–Yates) and draws one at once, then one every
   *interval* seconds (slider, 3–30, default 10). The button then reads `STOP` and, once stopped,
   `RESUME`. A number is never drawn twice: balls are `pop()`ed from the shuffled array.
 - **Blower.** 75 coloured particles spin while drawing; each draw removes one particle of the
@@ -29,25 +30,24 @@ Everything below is in `index.html`.
 - **Call.** The caller box shows `L-n: <traditional call>` from the `bingoLingo` table (UK hall
   calls, 1–75). Unless muted, the browser's `speechSynthesis` says the letter and number, then the
   call, as two utterances at rate 0.9. `🔊 CALLING` / `🔇 SILENT` toggles it.
-- **BINGO!** stops the draw and runs a chase light across the five letter headers; pressing again
-  stops the chase. It does not check any card.
+- **BINGO!** stops the draw and runs a chase light across the five letter headers; pressing again,
+  or START, stops the chase. It does not check any card.
 - **RESET (3)** must be pressed three times in a row (pressing START/STOP re-arms it to 3). The
-  third press clears the saved draw and reloads the page.
+  third press clears the saved draw, locally and on the bus, and reloads the page.
 
-### State: one `localStorage` key
+### State: the bus, and a local copy
 
-After every draw the draw order is written to `localStorage['apk.games.bingo.drawn']` as a JSON
-array. On load, `restore()` reads it back, relights the lamps, shows the last ball and reshuffles
-what is left, so a reload no longer loses a game. Only RESET removes the key.
+After every draw the draw order goes out as `{"drawn":[…],"at":<ms>}` two ways:
 
-The same key is the whole protocol with `GAME.BingoCard`: that page listens for the `storage`
-event and refuses to dab a number not in the array. The join only works when both pages are
-served from the **same origin** (same scheme, host and port) — open both from the portal, or
-both from the same local server.
+- **On the bus**, retained on `APK.audio/Games/Bingo/Drawn` — so [`GAME.BingoCard`](../GAME.BingoCard/README.md)
+  on any machine, browser or origin joins the game. The broker is a hand-set `oa_bus_url`, else the
+  OS shell's own (when the page is in the shell's iframe), else `ws://<host>:9001` on a bench host;
+  on the public web there is none and nothing dials. RESET clears the retained message.
+- **In `localStorage['apk.games.bingo.drawn']`**, so a reload restores the game (`restore()`) and a
+  card page in the same browser still joins with no broker.
 
-There is no MQTT, no HTTP API and no server-side state. The `topic` in `display.json`
-(`APK.audio/Gui/Display/Games_Bingo`) is the launcher's address for the tile; the page itself
-neither publishes nor subscribes.
+A draw older than 12 hours, or in the old bare-array format, is treated as no game. `restore()`
+keeps only valid, distinct numbers and empties the blower of the balls already drawn.
 
 ---
 
@@ -62,55 +62,29 @@ python3 -m http.server 8000
 # cards:  http://localhost:8000/GAME.BingoCard/index.html
 ```
 
-In the bench the page is served from the images that bake `PODS/POD.THIN/Softapps`
-(`WEB.Frontend-Assets` and the Storage-Portal on :8080); an edit reaches them only after those
-stacks are rebuilt: `PODS/POD.manager/MANAGER.Docktor/K8/up-stack.sh WEB.Frontend-Assets` and
-`… up-stack.sh DATABASE.server.SQL`.
+In the bench the page is served from the web-static image (`WEB.Frontend-Assets`), which bakes
+`PODS/POD.THIN/Softapps`; an edit reaches it only after
+`PODS/POD.manager/MANAGER.Docktor/K8/up-stack.sh WEB.Frontend-Assets`. See
+[Delivery](Documentation/🌍Publishing/DELIVERY.md).
 
 ## Test it
 
-There are no automated tests in this repo. Checked by hand in headless Chrome on 2026-10-30:
-a draw writes the key, the card page reports `Caller: 1 of 75 drawn` and refuses an uncalled
-number, and removing the key returns the cards to free dab.
+There are no automated tests in this repo. The headless-Chrome checks run on 2026-10-30 are listed
+in [Delivery](Documentation/🌍Publishing/DELIVERY.md).
 
 ---
 
 ## Philosophy
 
-What this page actually does, in the ecosystem's vocabulary
-(`Documentation/🏛Philosophy/Soft Apps/readme.Soft Apps.md`):
-
-- **It declares itself.** `display.json` carries the ten launcher keys including `topic`; adding
-  the tile needed no OS code.
-- **One file, no dependencies.** `index.html` uses system fonts (`'Arial Black'`,
-  `'Courier New'`), no CDN and no build, so it runs from any static server or from disk.
-- **A reload must not cost the game.** `persist()` writes after every draw and `restore()` reads
-  back on load (`index.html`, the comment above `restore()` says why: RESET's three-press
-  ceremony used to be the only safety there was).
-- **The two halves agree on one name and nothing else.** The caller does not import or read the
-  cards page; the shared contract is the key `apk.games.bingo.drawn`, and the comment beside
-  `DRAWN_KEY` says renaming it breaks the join. That is the "agree on a name and a payload shape"
-  idea — but carried by `localStorage`, not the bus (see Loose ends).
-- **Destructive actions take deliberate effort.** RESET counts down from three and any other
-  press re-arms it.
-- **Speech is optional and fails quiet.** `call()` does nothing when muted or when
-  `window.speechSynthesis` is absent.
+The principles this page keeps, each pointed at its code, are in
+[Documentation/🏛Philosophy/PRINCIPLES.md](Documentation/🏛Philosophy/PRINCIPLES.md): it declares
+itself, puts the draw on the bus and degrades to a local copy, never fetches a CDN, survives a bad
+save, draws fairly, and makes RESET take three presses.
 
 ## Loose ends
 
-Known defects, present tense, in `index.html`:
-
-- `restore()` throws `Cannot read properties of null (reading 'classList')` when the saved array
-  holds no valid number 1–75 (for example `[0]`): `drawn` filters to empty and
-  `drawn[drawn.length - 1]` is `undefined`. The page then never finishes its script.
-- `restore()` relights the lamps but leaves all 75 particles in the blower; drawn balls'
-  particles are only removed by `draw()`.
-- The shuffle is `sort(() => Math.random() - 0.5)` (in `start()` and `restore()`), which is
-  biased; it is not a uniform draw.
-- The key never expires: a finished game left without RESET keeps constraining any card page
-  opened later on the same origin.
-- The caller and cards talk through `localStorage`, so they only join inside one browser on one
-  origin — Soft Apps law 2 ("the bus is the only door out") is not followed here.
+- BINGO! never checks a card; the caller takes the claim on trust.
+- One dark look in literal colours; no tokens or alternate themes (golden rules 3, 9).
 
 <!-- wiki:smoke -->
 **Smoke test** — ✅ PASS 2/2 since 2026-10-30 12:51 EDT — [results](Documentation/%F0%9F%A7%A9Manual%20and%20Artifacts/SMOKE.md)
