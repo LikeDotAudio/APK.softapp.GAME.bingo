@@ -111,3 +111,7 @@ Known defects, present tense, in `index.html`:
   opened later on the same origin.
 - The caller and cards talk through `localStorage`, so they only join inside one browser on one
   origin — Soft Apps law 2 ("the bus is the only door out") is not followed here.
+
+<!-- wiki:smoke -->
+**Smoke test** — ✅ PASS 2/2 since 2026-10-30 12:51 EDT — [results](Documentation/%F0%9F%A7%A9Manual%20and%20Artifacts/SMOKE.md)
+<!-- /wiki:smoke -->
