@@ -13,4 +13,4 @@ Is `GAME.bingo` deployed? Written by `.apk.scripts/smoke.py` from the module's o
 
 Re-run: `python3 .apk.scripts/smoke.py PODS/POD.THIN/Softapps/GAMES/GAME.bingo`
 
-<!-- smoke:sig 84916f5dd8f7 since 2026-10-30 12:51 EDT -->
+<!-- smoke:sig 436c1bfe39fb since 2026-10-30 12:51 EDT -->
