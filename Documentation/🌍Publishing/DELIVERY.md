@@ -24,6 +24,11 @@ There is no public live URL: no workflow publishes this repo to a site.
 * No CI: `node --test` (here and in GAMES) and the headless-Chrome check above are run by hand; `check.sh webtokens` holds the vendored contract to the source.
 * Pushing, bumping the parent pointers and rebuilding the web-static image are manual steps.
 
+## Delivered 2026-10-31: portable file names (no `:` `|` or case twins)
+
+- The monorepo now checks out on Windows and macOS: no tracked name holds `<>:"|?*`, a trailing dot or space, a device name or a case-only twin. Colon folders became dot folders (the POD.x convention).
+- `vendor/apk-contracts/` re-synced: the bundled topic grammar names its producer `PLUGIN.CHROMECAST/SRC/Discovery.ChromeCast/src/lib.rs`. No behaviour change.
+
 ## Delivered from the 2026-10-30 audit
 
 GAME.bingo is the caller half of a two-tile game in the APK:OS Launch Pad (Games → Chance), served from the web-static image; its cards are GAME.BingoCard.
