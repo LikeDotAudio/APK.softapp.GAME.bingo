@@ -4,5 +4,3 @@ What this repo should change to meet the standard, most valuable first. Source: 
 ← [Roadmap](INDEX.md)
 
 All audit items delivered — see [🌍Publishing/DELIVERY.md](../%F0%9F%8C%8DPublishing/DELIVERY.md).
-
-The local-storage key and TTL wait on the root contract naming them (handoff filed, from the 2026-10-30 remediation); until then `GAMES/test/bingo-pair.test.js` pins both pages equal.

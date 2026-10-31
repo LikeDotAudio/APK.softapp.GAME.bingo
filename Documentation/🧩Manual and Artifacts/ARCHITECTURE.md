@@ -18,7 +18,7 @@ One page, `index.html`: inline CSS, markup and one inline `<script>`, after two 
 | Call | `call()`, `speak()` | Two `SpeechSynthesisUtterance`s at rate 0.9. |
 | Save | `persist()`, `drawnPayload()` | Writes `{schemaVersion: 1, drawn, at}` to `localStorage['apk.games.bingo.drawn']` and hands the same string to `bus.publish`. |
 | Bus | `bus` IIFE over `APKBus.connect()` | The broker choice, the shell handshake and the mqtt.js load are the helper's (`/FrontEnd/shared/apk-bus.js`, documented there): `oa_bus_url`, else the OS shell's own session when framed, else a same-origin gateway on a bench address, never a public broker unasked. Publishes retained; a publish made before the link is up is held and sent on connect. No helper or no broker: nothing dials. |
-| Restore | `restore()`, `readDrawn()` | Reads the save through the contract's `parseBingoDrawn` plus the 12 h TTL, relights lamps, empties the blower, reshuffles the rest and republishes. |
+| Restore | `restore()`, `readDrawn()` | Reads the save through the contract's `parseBingoDrawn` and `bingoDrawnIsLive` (12 h), relights lamps, empties the blower, reshuffles the rest and republishes. |
 
 ## The contract with GAME.BingoCard
 
@@ -31,13 +31,14 @@ bundle.
 | Topic | `Topics.games.bingoDrawn()` = `APK.audio/Games/Bingo/Drawn`, retained |
 | Payload | `{"schemaVersion":1,"drawn":[n,…],"at":<epoch ms>}` — draw order, newest last; `schemaVersion` absent means 1 (`BINGO_DRAWN_SCHEMA_VERSION`) |
 | Reader | `parseBingoDrawn(text)`: null for `""`, non-JSON, a bare array, a ball outside 1..75, a repeat, or another `schemaVersion` |
-| Local key | `apk.games.bingo.drawn` (same browser only) |
+| Local key | `BINGO_DRAWN_STORAGE_KEY` = `apk.games.bingo.drawn` (same browser only) |
 | Game over | empty retained message; key removed |
-| Stale | `at` older than 12 h: treated as no game |
+| Stale | `bingoDrawnIsLive(at)` false (older than `BINGO_DRAWN_TTL_MS`, 12 h): treated as no game |
 
-The local key and the 12 h TTL are still constants in both pages (the contract does not name them
-yet); `GAMES/test/bingo-pair.test.js` fails if the two pages disagree, and runs the real caller
-against the real cards over an in-memory broker and over a shared `localStorage`.
+The local key (`BINGO_DRAWN_STORAGE_KEY`) and the 12 h TTL (`bingoDrawnIsLive`) are the contract's
+too; neither page declares them. `GAMES/test/bingo-pair.test.js` checks both pages take them from
+the contract, and runs the real caller against the real cards over an in-memory broker and over a
+shared `localStorage`.
 
 ## The manifest's `topic`
 

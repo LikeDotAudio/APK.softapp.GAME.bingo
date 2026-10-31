@@ -349,15 +349,14 @@
                    still joins in one browser where no broker is reachable
                    (a page off disk, the public site).
 
-       The topic, the version and the reading rule are the monorepo's contract
-       (contracts/src/games-rule.ts, vendored as APKContracts), not literals
-       here. A draw older than DRAWN_TTL_MS is a game somebody walked away from
-       and is ignored, by both halves; the key and the TTL are held equal to
-       GAME.BingoCard's by the GAMES parent's test (test/bingo-pair.test.js). */
+       The topic, the version, the reading rule, the local key and the 12 h
+       TTL are all the monorepo's contract (contracts/src/games-rule.ts,
+       vendored as APKContracts), not literals here: a draw the contract does
+       not call live (bingoDrawnIsLive) is a game somebody walked away from,
+       and both halves ignore it. */
     const Drawn = window.APKContracts;
-    const DRAWN_KEY = 'apk.games.bingo.drawn';
+    const DRAWN_KEY = Drawn.BINGO_DRAWN_STORAGE_KEY;
     const DRAWN_TOPIC = Drawn.Topics.games.bingoDrawn();
-    const DRAWN_TTL_MS = 12 * 60 * 60 * 1000;
 
     /* The one payload this page writes, both ways. */
     function drawnPayload(balls, at) {
@@ -367,7 +366,7 @@
        or older than the TTL. */
     function readDrawn(text, now) {
         const doc = Drawn.parseBingoDrawn(text || '');
-        return doc && now - doc.at < DRAWN_TTL_MS ? doc : null;
+        return doc && Drawn.bingoDrawnIsLive(doc.at, now) ? doc : null;
     }
     let muted = false;
     let isDrawing = false;
@@ -570,7 +569,7 @@
         try { text = localStorage.getItem(DRAWN_KEY); } catch (e) {}
         /* The contract decides what counts: a bare array (the pre-timestamp
            format), a repeated or out-of-range ball or a newer schemaVersion is
-           not a draw, and neither is one older than DRAWN_TTL_MS. */
+           not a draw, and neither is one the contract no longer calls live. */
         const saved = readDrawn(text, Date.now());
         const valid = saved ? saved.drawn : [];
         if (!valid.length) {
