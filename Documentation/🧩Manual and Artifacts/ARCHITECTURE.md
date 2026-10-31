@@ -36,7 +36,7 @@ bundle.
 | Stale | `bingoDrawnIsLive(at)` false (older than `BINGO_DRAWN_TTL_MS`, 12 h): treated as no game |
 
 The local key (`BINGO_DRAWN_STORAGE_KEY`) and the 12 h TTL (`bingoDrawnIsLive`) are the contract's
-too; neither page declares them. `GAMES/test/bingo-pair.test.js` checks both pages take them from
+too; neither page declares them. `GAMES/_tests/bingo-pair.test.js` checks both pages take them from
 the contract, and runs the real caller against the real cards over an in-memory broker and over a
 shared `localStorage`.
 

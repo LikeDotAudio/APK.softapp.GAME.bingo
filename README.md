@@ -81,7 +81,7 @@ contract and the page's inline script in one `vm` (stub DOM, in-memory `localSto
 `APKBus`) and checks that `persist()` writes and publishes a valid BingoDrawn v1 document retained on
 the contract topic, that a publish made before the link is up is sent on connect, and that
 `restore()` brings back a fresh draw and clears every payload the contract refuses. That the cards
-read what this page publishes is tested in the parent, `GAMES/test/bingo-pair.test.js`. The
+read what this page publishes is tested in the parent, `GAMES/_tests/bingo-pair.test.js`. The
 headless-Chrome checks run on 2026-10-30 are listed in [Delivery](Documentation/🌍Publishing/DELIVERY.md).
 
 ---
