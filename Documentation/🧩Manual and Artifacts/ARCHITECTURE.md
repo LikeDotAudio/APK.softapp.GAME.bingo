@@ -1,6 +1,6 @@
 # Architecture — Bingo Caller
 
-One file, `index.html`: inline CSS, markup and one `<script>`. No build, no dependencies beyond the shell's mqtt.js (loaded only when a broker is reachable).
+One page, `index.html`: inline CSS, markup and one inline `<script>`, after two script tags — the vendored contract `vendor/apk-contracts/apk-contracts.global.js` (`window.APKContracts`) and the shell's bus helper `/FrontEnd/shared/apk-bus.js` (`window.APKBus`, which loads the one vendored mqtt.js). No build.
 
 ## Using it
 
@@ -16,18 +16,35 @@ One file, `index.html`: inline CSS, markup and one `<script>`. No build, no depe
 | Flashboard, blower | top of the script, `populateBlower()` | 75 lamps `lamp-1..75`; 75 particles `.p-<letter>`. |
 | Draw | `start()`, `draw()`, `stop()` | `balls` is shuffled once (`shuffle()`), then `pop()`ed — never a repeat. A 1 s `setInterval` counts down and calls `draw()`. |
 | Call | `call()`, `speak()` | Two `SpeechSynthesisUtterance`s at rate 0.9. |
-| Save | `persist()` | Writes `{drawn, at}` to `localStorage['apk.games.bingo.drawn']` and hands the same string to `bus.publish`. |
-| Bus | `bus` IIFE | Broker: `localStorage.oa_bus_url`, else `parent.OS.brokerUrl()` (same-origin iframe in the OS), else `ws(s)://<host>:9001` on a local/LAN host, else none. Library: `parent.mqtt`, else `/FrontEnd/vendor/mqtt.min.js`, `/engine/vendor/mqtt.min.js`. Publishes retained, QoS 0; a publish made before the connection opens is held and sent on connect. |
-| Restore | `restore()` | Reads the save, validates it (see Principles), relights lamps, empties the blower, reshuffles the rest and republishes. |
+| Save | `persist()`, `drawnPayload()` | Writes `{schemaVersion: 1, drawn, at}` to `localStorage['apk.games.bingo.drawn']` and hands the same string to `bus.publish`. |
+| Bus | `bus` IIFE over `APKBus.connect()` | The broker choice, the shell handshake and the mqtt.js load are the helper's (`/FrontEnd/shared/apk-bus.js`, documented there): `oa_bus_url`, else the OS shell's own session when framed, else a same-origin gateway on a bench address, never a public broker unasked. Publishes retained; a publish made before the link is up is held and sent on connect. No helper or no broker: nothing dials. |
+| Restore | `restore()`, `readDrawn()` | Reads the save through the contract's `parseBingoDrawn` plus the 12 h TTL, relights lamps, empties the blower, reshuffles the rest and republishes. |
 
 ## The contract with GAME.BingoCard
 
+The contract is **BingoDrawn** in the monorepo's `contracts/` (`src/games-rule.ts`, zod schema
+`src/games.ts`, cases `vectors/payloads/BingoDrawn/`), carried to this page as the vendored browser
+bundle.
+
 | | |
 | --- | --- |
-| Topic | `APK.audio/Games/Bingo/Drawn`, retained |
+| Topic | `Topics.games.bingoDrawn()` = `APK.audio/Games/Bingo/Drawn`, retained |
+| Payload | `{"schemaVersion":1,"drawn":[n,…],"at":<epoch ms>}` — draw order, newest last; `schemaVersion` absent means 1 (`BINGO_DRAWN_SCHEMA_VERSION`) |
+| Reader | `parseBingoDrawn(text)`: null for `""`, non-JSON, a bare array, a ball outside 1..75, a repeat, or another `schemaVersion` |
 | Local key | `apk.games.bingo.drawn` (same browser only) |
-| Payload | `{"drawn":[n,…],"at":<epoch ms>}` — draw order, newest last |
 | Game over | empty retained message; key removed |
-| Stale | `at` older than 12 h, or a bare array (the old format): treated as no game |
+| Stale | `at` older than 12 h: treated as no game |
 
-Both pages carry these constants; changing one side breaks the join.
+The local key and the 12 h TTL are still constants in both pages (the contract does not name them
+yet); `GAMES/test/bingo-pair.test.js` fails if the two pages disagree, and runs the real caller
+against the real cards over an in-memory broker and over a shared `localStorage`.
+
+## The manifest's `topic`
+
+`display.json` keeps `topic: APK.audio/Gui/Display/Games_Bingo`: the shell's address for the
+WINDOW (WEB.OsApi `server.py` defaults it when absent; the desktop card shows it). It is not the
+game's channel — that is `Games/Bingo/Drawn` above.
+
+## Tests
+
+`node --test` runs `test/drawn.test.js` (9 cases) — this page's half of the contract.

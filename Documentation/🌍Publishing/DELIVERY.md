@@ -4,12 +4,12 @@ How `GAME.bingo` is built, checked and shipped, and where it lands.
 
 ## Build and check
 
-There is no build: `index.html` and `display.json` are served as they sit in the repo. There is no CI workflow and no test suite in this repo. The check used on 2026-10-30 was a scripted headless-Chrome run (Chrome DevTools Protocol) of the page, asserting on the DOM and on page errors:
+There is no build: `index.html` and `display.json` are served as they sit in the repo. There is no CI workflow; the unit tests are `node --test` in this folder (`test/drawn.test.js`), and the caller–cards agreement test is the parent's `node --test` (`GAMES/test/bingo-pair.test.js`). The check used on 2026-10-30 was a scripted headless-Chrome run (Chrome DevTools Protocol) of the page, asserting on the DOM and on page errors:
 
 * a saved draw of `[0, 99]` restores to 0 lit lamps and 75 blower particles with no page error (it threw `Cannot read properties of null (reading 'classList')` before);
 * a saved `[5, 20, 5, 70]` restores 3 lamps and 72 particles;
 * START → BINGO! → START leaves the button on STOP with no error (it threw `ReferenceError: stopBingo is not defined` before);
-* against the bench broker (`ws://localhost:9001`), one draw is read back with `mosquitto_sub -t APK.audio/Games/Bingo/Drawn` as `{"drawn":[33],"at":…}`, and RESET leaves no retained message.
+* against the bench broker (`ws://localhost:9001`), one draw is read back with `mosquitto_sub -t APK.audio/Games/Bingo/Drawn` as `{"drawn":[33],"at":…}` (before 2026-10-30's `schemaVersion`), and RESET leaves no retained message.
 
 ## Where it lands
 
@@ -21,5 +21,15 @@ There is no public live URL: no workflow publishes this repo to a site.
 
 ## Not automated
 
-* No tests and no CI: the headless-Chrome check above is run by hand.
+* No CI: `node --test` (here and in GAMES) and the headless-Chrome check above are run by hand; `check.sh webtokens` holds the vendored contract to the source.
 * Pushing, bumping the parent pointers and rebuilding the web-static image are manual steps.
+
+## Delivered from the 2026-10-30 audit
+
+GAME.bingo is the caller half of a two-tile game in the APK:OS Launch Pad (Games → Chance), served from the web-static image; its cards are GAME.BingoCard.
+
+- **One shared softapp bus helper** — the inline `brokerUrl()`/`withLib()` block is gone; the page loads `/FrontEnd/shared/apk-bus.js` (WEB.Frontend-Assets, foundation W09) and publishes through `APKBus.connect().publish(topic, payload, {retain: true})`, keeping "silent when no broker". Behaviour change: the helper never guesses `ws://<host>:9001` (PLAN-3327.01); a hand-run bench sets `oa_bus_url`. Live after `up-stack.sh WEB.Frontend-Assets`.
+- **Drawn contract written down once, with a version** — the topic, payload rule and version are the monorepo's BingoDrawn contract (`contracts/src/games-rule.ts`, foundation W01), vendored as `vendor/apk-contracts/apk-contracts.global.js` (drift-checked by `check.sh webtokens`); the caller now sends `schemaVersion: 1` and reads its own save with `parseBingoDrawn`. The contract lives in `contracts/` rather than in this repo so both halves read one copy.
+- **Contract test** — `test/drawn.test.js` (`node --test`, 9 cases) runs `persist()`/`restore()` against the contract: valid v1 document, contract topic, retained, queued until connect, and every refused payload cleared. 9/9 pass. The caller↔cards agreement is `GAMES/test/bingo-pair.test.js`. CI: none by house rule; the command is `node --test`.
+- **Shell reached through a documented API** — no more `window.parent.OS.brokerUrl` / `window.parent.mqtt` in this page; the shell handshake (parent `OS.brokerUrl()`, shared `OS.busClient`) is `apk-bus.js`'s, documented in that file and in Frontend-Assets.
+- **Manifest `topic`** — Kept by design: `APK.audio/Gui/Display/Games_Bingo` is the shell's window address (OsApi default, desktop topic chip), not the game channel; ARCHITECTURE.md says so.

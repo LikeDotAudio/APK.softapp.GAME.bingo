@@ -11,7 +11,7 @@
 | **Launcher tile** | Games → Chance, "Bingo Caller", 🎱 |
 | **Served path** | `APK:Softapps/GAMES/GAME.bingo/index.html` |
 | **On disk** | `PODS/POD.THIN/Softapps/GAMES/GAME.bingo/` (its own git repo, a submodule of the Softapps tree) |
-| **Code** | `index.html` — inline CSS and script, no build; talks only to the bench broker, when there is one |
+| **Code** | `index.html` — inline CSS and script, no build; `vendor/apk-contracts/apk-contracts.global.js` (the Drawn contract, vendored); the shell's `/FrontEnd/shared/apk-bus.js` for the bus; `test/drawn.test.js` |
 | **Wiki** | [Documentation/README.md](Documentation/README.md) — principles, architecture, delivery |
 
 ---
@@ -37,17 +37,24 @@ Everything below is in `index.html`.
 
 ### State: the bus, and a local copy
 
-After every draw the draw order goes out as `{"drawn":[…],"at":<ms>}` two ways:
+After every draw the draw order goes out as the **BingoDrawn** contract,
+`{"schemaVersion":1,"drawn":[…],"at":<ms>}`, two ways:
 
 - **On the bus**, retained on `APK.audio/Games/Bingo/Drawn` — so [`GAME.BingoCard`](../GAME.BingoCard/README.md)
-  on any machine, browser or origin joins the game. The broker is a hand-set `oa_bus_url`, else the
-  OS shell's own (when the page is in the shell's iframe), else `ws://<host>:9001` on a bench host;
-  on the public web there is none and nothing dials. RESET clears the retained message.
+  on any machine, browser or origin joins the game. The connection is the shell's one softapp bus
+  helper, `/FrontEnd/shared/apk-bus.js` (WEB.Frontend-Assets): a hand-set `oa_bus_url`, else the OS
+  shell's own session when framed, else a same-origin gateway on a bench address; never a public
+  broker unasked. Off disk the helper does not load and nothing dials. RESET clears the retained
+  message.
 - **In `localStorage['apk.games.bingo.drawn']`**, so a reload restores the game (`restore()`) and a
   card page in the same browser still joins with no broker.
 
-A draw older than 12 hours, or in the old bare-array format, is treated as no game. `restore()`
-keeps only valid, distinct numbers and empties the blower of the balls already drawn.
+The topic, the version and the reading rule are not written in this page: they are the
+monorepo's `contracts/src/games-rule.ts` (`Topics.games.bingoDrawn()`, `parseBingoDrawn`,
+`BINGO_DRAWN_SCHEMA_VERSION`), vendored as `vendor/apk-contracts/apk-contracts.global.js` by
+`.apk.scripts/vendor_contract_web.py` and held to the source by `check.sh webtokens`. A draw older
+than 12 hours, the old bare-array format, a repeated or out-of-range ball or a newer
+`schemaVersion` is treated as no game.
 
 ---
 
@@ -69,8 +76,13 @@ In the bench the page is served from the web-static image (`WEB.Frontend-Assets`
 
 ## Test it
 
-There are no automated tests in this repo. The headless-Chrome checks run on 2026-10-30 are listed
-in [Delivery](Documentation/🌍Publishing/DELIVERY.md).
+`node --test` in this folder (Node 18+, no dependencies). `test/drawn.test.js` runs the vendored
+contract and the page's inline script in one `vm` (stub DOM, in-memory `localStorage`, a recording
+`APKBus`) and checks that `persist()` writes and publishes a valid BingoDrawn v1 document retained on
+the contract topic, that a publish made before the link is up is sent on connect, and that
+`restore()` brings back a fresh draw and clears every payload the contract refuses. That the cards
+read what this page publishes is tested in the parent, `GAMES/test/bingo-pair.test.js`. The
+headless-Chrome checks run on 2026-10-30 are listed in [Delivery](Documentation/🌍Publishing/DELIVERY.md).
 
 ---
 
