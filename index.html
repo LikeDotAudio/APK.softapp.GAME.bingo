@@ -303,6 +303,9 @@
      serves. Off disk the second does not load and the page plays locally. -->
 <script src="vendor/apk-contracts/apk-contracts.global.js"></script>
 <script src="/FrontEnd/shared/apk-bus.js"></script>
+<!-- THE ONE SOFTAPP CLIENT (vendored): the ? help panel (F1) and the
+     what-happened / why / do-this card when the broker or storage fails. -->
+<script src="vendor/apk-softapp/apk-softapp.js"></script>
 <script>
     const bingoLingo = {
         1: "Kelly’s eye", 2: "One little duck", 3: "Cup of tea", 4: "Knock at the door", 5: "Man alive",
@@ -354,7 +357,10 @@
        vendored as APKContracts), not literals here: a draw the contract does
        not call live (bingoDrawnIsLive) is a game somebody walked away from,
        and both halves ignore it. */
+    const SDK = window.APKSoftapp;
     const Drawn = window.APKContracts;
+    if (!Drawn && SDK) SDK.showProblem('sdk_missing', { subject: 'Bingo Caller',
+        detail: 'vendor/apk-contracts/apk-contracts.global.js did not load, so the draw has no topic or storage key.' });
     const DRAWN_KEY = Drawn.BINGO_DRAWN_STORAGE_KEY;
     const DRAWN_TOPIC = Drawn.Topics.games.bingoDrawn();
 
@@ -458,7 +464,19 @@
 
     function persist() {
         const payload = drawnPayload(drawn, Date.now());
-        try { localStorage.setItem(DRAWN_KEY, payload); } catch (e) {}
+        try { localStorage.setItem(DRAWN_KEY, payload); }
+        catch (e) {
+            /* Once: the game goes on, but a reload loses it and cards in this
+               browser stop following unless the bus carries the draw. */
+            if (!persist.warned && SDK) {
+                persist.warned = true;
+                SDK.showProblem(e && e.name === 'QuotaExceededError' ? 'storage_full' : 'permission_denied', {
+                    subject: 'Bingo Caller', detail: 'The draw could not be kept in this browser (' + ((e && e.message) || e) + ').',
+                    fix: ['Keep playing: the draw is still on screen and still goes over the bus when a broker is connected.',
+                          'Do not reload this page until the game is over: the draw cannot be restored from this browser.'],
+                });
+            }
+        }
         bus.publish(payload);
     }
 
@@ -467,18 +485,36 @@
        (oa_bus_url, the OS shell's own session when framed, a same-origin
        gateway on a bench address, never a public broker unasked) and loads
        the one vendored mqtt.js. A retained publish made before the link is up
-       is held and sent on connect. No helper or no broker: the local half
-       still works, silently. */
+       is held and sent on connect. No helper or no broker (a page off disk,
+       the public site): the local half still works, silently. A broker that
+       was found but cannot be reached, or one that drops, says so once on a
+       card (APKSoftapp.showProblem), cleared again when the link comes back. */
     const bus = (function () {
-        let link = null, pending = null;
-        if (window.APKBus) {
+        let link = null, pending = null, everUp = false, card = null;
+        const STILL_LOCAL = 'Cards open in this same browser still follow the draw (shared storage); only cards on other machines or browsers miss it.';
+        function warn(code, detail, onRetry) {
+            if (card || !SDK || !SDK.showProblem) return;
+            card = SDK.showProblem(code, { subject: 'Bingo Caller', detail, onRetry, fix: [STILL_LOCAL],
+                onClose: () => { card = null; } });
+        }
+        function clear() { if (card && card.remove) card.remove(); card = null; }
+        function connect() {
             window.APKBus.connect({ clientId: 'bingo-caller-' + Math.random().toString(16).slice(2) })
                 .then((l) => {
                     link = l;
-                    if (link && pending !== null) { link.publish(DRAWN_TOPIC, pending, { retain: true }); pending = null; }
+                    if (!link) return;                     // no broker for this page: local only, by design
+                    if (link.on) {
+                        link.on('connect', () => { everUp = true; clear(); });
+                        link.on('close', () => warn(everUp ? 'bus_disconnected' : 'broker_unreachable',
+                            'Broker ' + (link.url || '(unknown)') + ' — the page keeps trying every few seconds and resends the draw when it is back.'));
+                    }
+                    if (link.connected) everUp = true;
+                    if (pending !== null) { link.publish(DRAWN_TOPIC, pending, { retain: true }); pending = null; }
                 })
-                .catch(() => {});
+                .catch((err) => warn('broker_unreachable', 'The bus helper could not start: ' + ((err && err.message) || err),
+                    () => { card = null; connect(); }));
         }
+        if (window.APKBus) connect();
         return {
             /* '' clears the retained draw: the game is over, cards go back to free dab. */
             publish(payload) {
@@ -609,6 +645,28 @@
 
     document.getElementById('delaySlider').addEventListener('input', (e) => {
         document.getElementById('delayVal').innerText = e.target.value;
+    });
+
+    /* What the page takes in, puts out and lets you do: the ? button (F1). */
+    if (SDK && SDK.describe) SDK.describe({
+        name: 'Bingo Caller',
+        does: 'A hall bingo console: draws the 75 balls in a fair shuffle, lights the flashboard, calls each ball aloud and shares the draw with the Bingo Cards.',
+        inputs: [
+            { name: 'A game in progress', from: 'this browser\'s storage (' + (Drawn ? DRAWN_KEY : 'the BingoDrawn key') + '), restored on reload while the contract calls it live (12 h)', kind: 'storage' },
+        ],
+        outputs: [
+            { name: 'The draw', to: 'retained on the bus, for Bingo Cards on any machine', kind: 'bus', topic: Drawn ? DRAWN_TOPIC : '' },
+            { name: 'The draw (same browser)', to: 'this browser\'s storage, for Bingo Cards opened here without a broker', kind: 'storage' },
+            { name: 'The call', to: 'speech (letter, number, traditional call) through the browser\'s voice, unless SILENT' },
+        ],
+        controls: [
+            { name: 'START DRAW / STOP / RESUME', how: 'click: draws a ball now, then one every interval; click again to pause' },
+            { name: 'INTERVAL slider', how: 'drag: 3 to 30 s between balls, taken at the next ball' },
+            { name: 'BINGO!', how: 'click: pauses the draw and chases the B-I-N-G-O lamps; click again (or START) to end the chase' },
+            { name: '🔊 CALLING / 🔇 SILENT', how: 'click: speak the calls or not' },
+            { name: 'RESET (3)', how: 'click three times: clears the draw here and on the bus, then reloads' },
+        ],
+        problems: ['storage_full', 'permission_denied', 'sdk_missing'],
     });
 
 </script>
