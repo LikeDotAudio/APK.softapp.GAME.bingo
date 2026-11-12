@@ -41,5 +41,14 @@ GAME.bingo is the caller half of a two-tile game in the APK:OS Launch Pad (Games
 - **WS-05 the softapp's MQTT client** (from the SDK/contracts audit) — closed by the shared-bus-helper item above: the page has no broker guess and no mqtt.js loader of its own. `/FrontEnd/shared/apk-bus.js` seeds the broker the way the shell does (`oa_bus_url`, the parent `OS.brokerUrl()`/`OS.busClient` when framed, the page origin's `/mqtt` on a bench address, never a public broker) and loads the one vendored mqtt.js. Verified: the recipe grep (`:9001|test.mosquitto|from "mqtt"|vendor/mqtt.min.js`) is empty outside `vendor/`; `node --test` passes. Contract bundle re-vendored to the current `contracts/generated/web`.
 - **Local key and TTL from the contract** — `DRAWN_KEY` is now `APKContracts.BINGO_DRAWN_STORAGE_KEY` and the 12 h expiry is `APKContracts.bingoDrawnIsLive(at, now)` (root contracts 36273b972, bundle d389f57ca/721bc6468, from this batch's handoff); the page declares no key literal and no `DRAWN_TTL_MS`. Re-vendored; `vendor_contract_web.py --check` ok; `GAMES/_tests/bingo-pair.test.js` now asserts both pages take key, TTL and topic from the contract; `node --test` in GAMES 76/76.
 
+## Delivered 2026-11-11 – 2026-11-12
+
+From this repository's own commits (the commit message is the record):
+
+- vendor: apk-contracts web bundle refreshed from contracts/generated/web (report.ts: LogLine + ProblemRecord, System/Problems family) (`0f0b73e`)
+- vendor/apk-softapp: re-vendored — every problem card is reported through the SDK (ROAD-3695 step 2) (`2a82d23`)
+- vendor: apk-contracts web bundle refreshed from contracts/generated/web (five report codes, ROAD-3695; unit-gate, ROAD-3684) (`a41c25d`)
+- re-vendor apk-contracts web bundle: contracts 2.4.0 retires APK.audio/Tests/{suite} (ROAD-3729) (`3eb2f0e`)
+
 ## Releases
 - **Released `2.0.0`, tag `v2.0.0`** (2026-11-01, ROAD-3452, the owner's V2) — no SDK pin; every manifest says 2.0.0; GitHub release `v2.0.0`.
