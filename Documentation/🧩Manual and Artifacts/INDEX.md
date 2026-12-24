@@ -8,5 +8,6 @@ How to use it and how it is built.
 | Page | What |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture — Bingo Caller |
+| [INTERFACES.md](INTERFACES.md) | APK.softapp.GAME.bingo — interfaces and deployment |
 | [SMOKE.md](SMOKE.md) | Smoke test — GAME.bingo |
 <!-- /wiki:index -->
