@@ -1,5 +1,7 @@
 # GAME.bingo — Bingo Caller
 
+Documentation: [Manual](Documentation/%F0%9F%A7%A9Manual%20and%20Artifacts/MANUAL.md) · [Contracts](Documentation/%F0%9F%A4%9DStandards%20and%20Protocols/CONTRACTS.md) · [Character](Documentation/%F0%9F%8F%9BPhilosophy/CHARACTER.md) · [Development ideas](Documentation/%F0%9F%92%A1Notes%20and%20Ideas/DEVELOPMENT-IDEAS.md)
+
 > 🎱 A hall bingo caller console in one HTML file: a 75-lamp flashboard, an animated
 > ball blower, twin ball displays, a 3-to-30-second draw clock, and a spoken traditional
 > call for every number. It is the caller half of a game whose cards are
