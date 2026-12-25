@@ -23,3 +23,20 @@ The contract is `contracts/src/games-rule.ts`, vendored as `APKContracts`: `pars
 ## Launcher manifest
 
 `display.json`: id `Games_Bingo`, group `Games`, sub-group `Chance`, `kind: web`, `class: artifact`, topic `APK.audio/Gui/Display/Games_Bingo` (the window address; the page publishes nothing on it).
+
+## Bus client and page rules
+
+| Item | Content | Kept at |
+|---|---|---|
+| `APKBus.connect({clientId})` | client id `bingo-caller-<random hex>`; uses `on('connect'|'close')`, `connected`, `url`, `publish(topic, payload, {retain})` | `index.html:502` |
+| Publish before the link is up | held, sent on connect | `index.html:512`, `:521` |
+| Problems raised for the bus | `broker_unreachable`, `bus_disconnected` | `index.html:508` |
+| Speech | `speechSynthesis`: `"<letter>. <number>."` then the traditional call, rate 0.9 | `index.html:452` |
+| Interval slider | 3 to 30 s, default 10 | `index.html:282` |
+| Reset | third press: removes the key, publishes an empty string, reloads after 300 ms | `index.html:581` |
+
+## Audit coverage
+
+Read in full: `index.html` (without its style sheet), `display.json`, `test/drawn.test.js`.
+
+Not read: the style sheet in `index.html`, the pictures, the vendored code in `vendor/`, `README.md` and the other pages in `Documentation/`.
